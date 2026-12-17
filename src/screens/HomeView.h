@@ -1,5 +1,12 @@
 #pragma once
 #include "NameView.h"
+#include "BathView.h"
+#include "VetView.h"
+#include "WalkView.h"
+#include "TrainingView.h"
+#include "SleepView.h"
+#include "StatusView.h"
+#include "GamesView.h"
 
 namespace home
 {
@@ -114,8 +121,23 @@ void clockFace(Canvas& c, Time time)
 }
 
 template<class Canvas>
-void draw(Canvas& room, Canvas& character, const Adoption& game, const Menu& menu, Time time)
+void draw(Canvas& room, Canvas& character, Canvas& foodArt, Canvas& activityArt, const Adoption& game, const Menu& menu, Time time,
+          Canvas* bedroom=nullptr)
 {
+    if (menu.inGames()) return games::draw(room,character,foodArt,activityArt,game,menu);
+    if (menu.inStatus()) return journal::draw(activityArt,character,room,game,menu);
+    if (menu.inSleep() && bedroom)
+        return slumber::draw(*bedroom,character,foodArt,room,activityArt,game,menu,time);
+    if (menu.inTraining()) return training::draw(room,character,foodArt,activityArt,game,menu);
+    if (menu.inWalk()) return walk::draw(activityArt,character,foodArt,game,menu);
+    if (menu.inVet()) return vet::draw(activityArt,character,foodArt,game,menu);
+    if (menu.inBath()) return bath::draw(activityArt,character,foodArt,game,menu);
+    if (menu.inFood())
+    {
+        if (menu.phase()!=FoodPhase::Menu) background(room);
+        food::draw(foodArt,character,game,menu);
+        return;
+    }
     if (menu.inside())
     {
         room.clear(cream);
