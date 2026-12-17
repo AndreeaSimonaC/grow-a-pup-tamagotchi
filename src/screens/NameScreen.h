@@ -1,11 +1,13 @@
 #pragma once
 #include "CustomizeScreen.h"
+#include "HomeState.h"
 #include <string>
 #include <string_view>
 
 struct PuppyProfile
 {
     std::string name;
+    home::Needs needs{};
     CustomizeScreen::Accessory accessory = CustomizeScreen::Accessory::Bandana;
 };
 
@@ -125,7 +127,8 @@ struct Adoption
         if (result == NameScreen::Result::Back) page = Page::Customize;
         else
         {
-            profile = {name.draft, puppy.confirmed()};
+            profile.name = name.draft;
+            profile.accessory = puppy.confirmed();
             page = Page::Home;
         }
     }
