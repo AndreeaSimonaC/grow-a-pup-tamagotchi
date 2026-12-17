@@ -26,3 +26,10 @@ __pycache__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Local Codex design documentation
+/design/
+/README_IMPORT.md
+
+# Visual references
+/assets/references/
