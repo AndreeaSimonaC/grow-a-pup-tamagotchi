@@ -1,0 +1,28 @@
+
+# Build files
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Compiled binaries
+*.exe
+*.o
+*.obj
+*.elf
+*.bin
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+
+# System files
+.DS_Store
+Thumbs.db
