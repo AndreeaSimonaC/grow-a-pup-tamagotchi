@@ -12,8 +12,9 @@ public:
 
     bool load(const char* path);
     void clear(unsigned rgb);
-    void sprite(SpriteRegion region, int x, int y);
+    void sprite(SpriteRegion region, int x, int y, bool mirror=false);
     void fill(int x, int y, int width, int height, unsigned rgb);
+    void rotated(SpriteRegion region, int x, int y, int pivotX, int pivotY, float degrees, float scale=1);
     void dot(int x, int y, unsigned rgb);
 
 private:

@@ -1,12 +1,12 @@
 #pragma once
-#include "SpriteRegion.h"
+#include "PuppyRig.h"
 #include <cstdint>
 #include <initializer_list>
 
 class CustomizeScreen
 {
 public:
-    enum class Accessory { Bandana, Bow, Collar, Cap };
+    using Accessory = pup::Accessory;
     Accessory selection() const { return static_cast<Accessory>(index_); }
     Accessory confirmed() const { return confirmed_; }
     bool hasConfirmation() const { return saved_; }
@@ -30,6 +30,13 @@ public:
         return ok;
     }
 
+    void restore(Accessory item)
+    {
+        index_=int(item);
+        confirmed_=item;
+        saved_=true;
+    }
+
     int eyeFrame() const
     {
         const unsigned t = time_ % 13700;
@@ -41,10 +48,12 @@ public:
         return 0;
     }
 
-    int tailFrame() const
+    int tailFrame() const { return wagFrame(time_); }
+
+    static int wagFrame(std::uint64_t time)
     {
         // The root stays behind the right haunch. Rest between bursts.
-        unsigned t = time_ % 5100;
+        unsigned t = time % 5100;
         if (t >= 2160 && t < 3000) return 0;
         if (t >= 3000) t = (t-3000)*6/5;
         if (t >= 2160) return 0;
@@ -79,16 +88,13 @@ public:
     template<class Canvas>
     void drawPuppy(Canvas& c, int dy) const
     {
-        c.sprite({56,100,60,6},34,95+dy);
-        c.sprite({64+24*tailFrame(),36,24,24},78,75+dy);
-        c.sprite({0,0,64,72},31,30+dy);
-        c.sprite({64,12*eyeFrame(),26,12},52,47+dy);
-
-        constexpr SpriteRegion wear[] = {{90,0,30,20},{120,0,22,14},{184,0,30,20},{143,0,38,21}};
-        constexpr int x[] = {49,52,49,46}, y[] = {69,73,71,28};
-        c.sprite(wear[index_],x[index_],y[index_]+dy);
+        const auto rig=pup::Rig::seated({31,float(30+dy)});
+        rig.root.draw(c,{56,100,60,6},3,65);
+        rig.drawTail(c,tailFrame());
+        rig.root.draw(c,{0,0,64,72},0,0);
+        rig.eyes(c,eyeFrame());
+        rig.wear(c,selection());
     }
-
 private:
     std::uint64_t time_ = 0;
     unsigned pressed_ = 0;

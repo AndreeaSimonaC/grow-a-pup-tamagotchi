@@ -102,7 +102,7 @@ private:
     unsigned duration_ = 0;
 };
 
-// This session never writes a save. Only confirmation publishes the profile.
+// Only confirmation publishes a new profile.
 struct Adoption
 {
     enum class Page { Customize, Name, Home };
@@ -118,6 +118,13 @@ struct Adoption
             page = Page::Name;
         else if (page == Page::Name)
             apply(name.tick(dt));
+    }
+
+    void resume(const PuppyProfile& saved)
+    {
+        profile=saved;
+        puppy.restore(saved.accessory);
+        page=Page::Home;
     }
 
     void apply(NameScreen::Result result)

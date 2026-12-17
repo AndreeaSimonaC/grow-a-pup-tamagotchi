@@ -18,20 +18,21 @@ inline constexpr unsigned char glyphs[][5] = {
     {124,4,56,4,120},{124,8,4,4,120},{56,68,68,68,56},{126,18,18,18,12},
     {12,18,18,18,126},{124,8,4,4,8},{72,84,84,84,36},{4,63,68,64,32},
     {60,64,64,32,124},{28,32,64,32,28},{60,64,48,64,60},{68,40,16,40,68},
-    {12,80,80,80,60},{68,100,84,76,68},{8,8,8,8,8},{0,0,0,0,0}
+    {12,80,80,80,60},{68,100,84,76,68},{8,8,8,8,8},{0,0,0,0,0},
+    {2,1,81,9,6},{0,0,95,0,0}
 };
 
 template<class Canvas>
-void text(Canvas& c, int center, int y, std::string_view s, unsigned color, bool bold=false)
+void text(Canvas& c, int center, int y, std::string_view s, unsigned color, bool bold=false, int scale=1)
 {
-    int step = bold ? 7 : 6;
+    int step = (bold ? 7 : 6)*scale;
     int x = center - int(s.size())*step/2;
     for (char ch : s)
     {
-        int i = ch>='A' && ch<='Z' ? ch-'A' : ch>='a' && ch<='z' ? ch-'a'+26 : ch=='-' ? 52 : 53;
+        int i = ch>='A' && ch<='Z' ? ch-'A' : ch>='a' && ch<='z' ? ch-'a'+26 : ch=='-' ? 52 : ch=='?' ? 54 : ch=='!' ? 55 : 53;
         for (int col=0; col<5; ++col)
             for (int row=0; row<7; ++row)
-                if (glyphs[i][col] & (1<<row)) c.fill(x+col,y+row,1+bold,1,color);
+                if (glyphs[i][col] & (1<<row)) c.fill(x+col*scale,y+row*scale,(1+bold)*scale,scale,color);
         x += step;
     }
 }
