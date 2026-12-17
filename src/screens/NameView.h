@@ -49,21 +49,16 @@ template<class Canvas>
 void draw(Canvas& c, const Adoption& game)
 {
     constexpr unsigned ink=0x47291D, cream=0xFFF2D6, pine=0x1A756B, yellow=0xFFCA50;
-    bool home = game.page == Adoption::Page::Home;
+
     const auto& n = game.name;
     c.clear(cream);
     pill(c,11,5,106,17,0x114F49);
     pill(c,11,3,106,17,pine);
-    text(c,64,8,home ? "HOME" : "NAME YOUR PUP",cream);
+    text(c,64,8,"NAME YOUR PUP",cream);
     c.sprite({184,72,16,16},8,54);
     c.sprite({184,72,16,16},104,54);
     c.sprite({200,72,14,14},92,28);
     game.puppy.drawPuppy(c,-7);
-    if (home)
-    {
-        text(c,64,105,game.profile.name,ink,true);
-        return;
-    }
     pill(c,8,96,112,20,n.invalid ? 0xD35750 : 0xBC8959);
     pill(c,10,98,108,16,0xFFFCF1);
     if (n.invalid) text(c,64,102,"Enter a name",0xA23832);

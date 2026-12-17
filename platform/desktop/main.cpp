@@ -3,7 +3,19 @@
 #include "GameInput.h"
 #include <string>
 #include "StartScreen.h"
-#include "NameView.h"
+#include "HomeView.h"
+#include <ctime>
+
+class DesktopClock final : public home::Clock
+{
+public:
+    home::Time localTime() const override
+    {
+        const auto now = std::time(nullptr);
+        const auto* local = std::localtime(&now);
+        return local ? home::Time{local->tm_hour,local->tm_min} : home::Time{};
+    }
+};
 
 static bool runMenu(DesktopRenderer& renderer)
 {
@@ -12,10 +24,14 @@ static bool runMenu(DesktopRenderer& renderer)
     if (!base || !canvas.load((std::string(base) + "assets/branding/splash.png").c_str()))
         return false;
 
+    DesktopCanvas room(renderer.GetRenderer());
+    bool roomLoaded = false;
     SplashScreen splash;
     GameInput input;
     StartScreen start;
     Adoption game;
+    home::Menu menu;
+    DesktopClock clock;
     enum class Page { Splash, Start, Adoption };
     Page page = Page::Splash;
     auto previous = SDL_GetTicks();
@@ -28,10 +44,30 @@ static bool runMenu(DesktopRenderer& renderer)
             return page == Page::Adoption && game.page == Adoption::Page::Name;
         };
         if (namingActive()) game.update(dt);
+        if (game.page == Adoption::Page::Home) menu.tick(dt);
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
             if (event.type == SDL_EVENT_QUIT) return true;
+            if (game.page == Adoption::Page::Home)
+            {
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) menu.release();
+                if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP) continue;
+                if (event.key.repeat) continue;
+                auto key = event.key.key;
+                if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE)
+                {
+                    if (event.type == SDL_EVENT_KEY_DOWN) menu.press();
+                    else menu.release();
+                }
+                else if (event.type == SDL_EVENT_KEY_DOWN)
+                {
+                    if (key == SDLK_ESCAPE) return true;
+                    if (key == SDLK_LEFT || key == SDLK_A || key == SDLK_UP) menu.move(-1);
+                    if (key == SDLK_RIGHT || key == SDLK_D || key == SDLK_DOWN) menu.move(1);
+                }
+                continue;
+            }
             if (namingActive())
             {
                 auto& n = game.name;
@@ -108,7 +144,16 @@ static bool runMenu(DesktopRenderer& renderer)
         if (page == Page::Splash) splash.draw(canvas);
         else if (page == Page::Start) start.draw(canvas);
         else if (game.page == Adoption::Page::Customize) game.puppy.draw(canvas);
-        else naming::draw(canvas,game);
+        else if (game.page == Adoption::Page::Name) naming::draw(canvas,game);
+        else
+        {
+            if (!roomLoaded)
+            {
+                if (!room.load((std::string(base) + "assets/sprites/home.png").c_str())) return false;
+                roomLoaded = true;
+            }
+            home::draw(room,canvas,game,menu,clock.localTime());
+        }
         renderer.Present();
         SDL_Delay(16);
     }

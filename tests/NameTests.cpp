@@ -115,7 +115,7 @@ static void render(int scale)
         CHECK(game.name.draft.size()==12);
         if (scale==1) capture("name-long.png");
         game.apply(game.name.confirm());
-        if (scale==1) capture("temporary-home.png");
+        CHECK(game.page == Adoption::Page::Home);
     }
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);
