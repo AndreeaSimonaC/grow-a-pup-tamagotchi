@@ -1,79 +1,128 @@
-#include <SDL3/SDL.h>
-
 #include "DesktopRenderer.h"
+#include "DesktopCanvas.h"
 #include "GameInput.h"
+#include <string>
+#include "StartScreen.h"
+#include "NameView.h"
+
+static bool runMenu(DesktopRenderer& renderer)
+{
+    DesktopCanvas canvas(renderer.GetRenderer());
+    const char* base = SDL_GetBasePath();
+    if (!base || !canvas.load((std::string(base) + "assets/branding/splash.png").c_str()))
+        return false;
+
+    SplashScreen splash;
+    GameInput input;
+    StartScreen start;
+    Adoption game;
+    enum class Page { Splash, Start, Adoption };
+    Page page = Page::Splash;
+    auto previous = SDL_GetTicks();
+    for (;;)
+    {
+        const auto now = SDL_GetTicks();
+        const auto dt = static_cast<unsigned>(now - previous);
+        previous = now;
+        auto namingActive = [&] {
+            return page == Page::Adoption && game.page == Adoption::Page::Name;
+        };
+        if (namingActive()) game.update(dt);
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
+        {
+            if (event.type == SDL_EVENT_QUIT) return true;
+            if (namingActive())
+            {
+                auto& n = game.name;
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) n.cancelPress();
+                if (event.type == SDL_EVENT_TEXT_INPUT && !n.selector)
+                    n.type(event.text.text);
+                if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP) continue;
+                auto key = event.key.key;
+                bool okKey = key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE;
+                if (event.type == SDL_EVENT_KEY_UP)
+                {
+                    if (n.selector && okKey) game.apply(n.release());
+                    continue;
+                }
+                if (event.key.repeat && key != SDLK_BACKSPACE && key != SDLK_LEFT && key != SDLK_RIGHT)
+                    continue;
+                if (key == SDLK_ESCAPE) game.apply(NameScreen::Result::Back);
+                else if (key == SDLK_TAB)
+                {
+                    n.cancelPress();
+                    n.selector = !n.selector;
+                }
+                else if (n.selector)
+                {
+                    if (key == SDLK_LEFT || key == SDLK_A) n.move(-1);
+                    if (key == SDLK_RIGHT || key == SDLK_D) n.move(1);
+                    if (okKey) n.press();
+                }
+                else if (key == SDLK_BACKSPACE) n.backspace();
+                else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) game.apply(n.confirm());
+                continue;
+            }
+            if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
+            switch (event.key.key)
+            {
+            case SDLK_UP: case SDLK_A: case SDLK_LEFT: input.Press(GameButton::Left); break;
+            case SDLK_DOWN: case SDLK_D: case SDLK_RIGHT: input.Press(GameButton::Right); break;
+            case SDLK_RETURN: case SDLK_SPACE: input.Press(GameButton::OK); break;
+            case SDLK_ESCAPE: return true;
+            default: break;
+            }
+        }
+
+        const bool ok = input.Consume(GameButton::OK);
+        const bool left = input.Consume(GameButton::Left);
+        const bool right = input.Consume(GameButton::Right);
+        if (page == Page::Splash)
+        {
+            if (splash.update(dt, ok))
+            {
+                if (!canvas.load((std::string(base) + "assets/sprites/start.png").c_str()))
+                    return false;
+                page = Page::Start;
+            }
+        }
+        else if (page == Page::Start)
+        {
+            // This session leaves persistent profiles untouched.
+            const auto action = start.update(dt, left, right, ok, false);
+            if (action == StartScreen::Action::NewGame)
+            {
+                if (!canvas.load((std::string(base) + "assets/sprites/customize.png").c_str()))
+                    return false;
+                page = Page::Adoption;
+            }
+        }
+        else if (!namingActive()) game.update(dt, left, right, ok);
+
+        const bool typing = namingActive() && !game.name.selector;
+        auto* window = renderer.GetWindow();
+        if (typing && !SDL_TextInputActive(window) && !SDL_StartTextInput(window)) return false;
+        if (!typing && SDL_TextInputActive(window)) SDL_StopTextInput(window);
+
+        if (page == Page::Splash) splash.draw(canvas);
+        else if (page == Page::Start) start.draw(canvas);
+        else if (game.page == Adoption::Page::Customize) game.puppy.draw(canvas);
+        else naming::draw(canvas,game);
+        renderer.Present();
+        SDL_Delay(16);
+    }
+}
 
 int main()
 {
     DesktopRenderer renderer;
-    GameInput input;
-
-    if (!renderer.Initialize())
+    if (!renderer.Initialize() || !runMenu(renderer))
     {
+        SDL_Log("Menu failed: %s", SDL_GetError());
+        renderer.Shutdown();
         return 1;
     }
-
-    bool running = true;
-    SDL_Event event;
-
-    while (running)
-    {
-        while (SDL_PollEvent(&event))
-        {
-            if (event.type == SDL_EVENT_QUIT)
-            {
-                running = false;
-            }
-
-            if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
-            {
-                switch (event.key.key)
-                {
-                case SDLK_A:
-                case SDLK_LEFT:
-                    input.Press(GameButton::Left);
-                    break;
-
-                case SDLK_D:
-                case SDLK_RIGHT:
-                    input.Press(GameButton::Right);
-                    break;
-
-                case SDLK_RETURN:
-                case SDLK_SPACE:
-                    input.Press(GameButton::OK);
-                    break;
-
-                case SDLK_ESCAPE:
-                    running = false;
-                    break;
-
-                default:
-                    break;
-                }
-            }
-        }
-
-        if (input.Consume(GameButton::Left))
-        {
-            SDL_SetWindowTitle(renderer.GetWindow(), "Grow-A-Pup - LEFT");
-        }
-
-        if (input.Consume(GameButton::Right))
-        {
-            SDL_SetWindowTitle(renderer.GetWindow(), "Grow-A-Pup - RIGHT");
-        }
-
-        if (input.Consume(GameButton::OK))
-        {
-            SDL_SetWindowTitle(renderer.GetWindow(), "Grow-A-Pup - OK");
-        }
-
-        renderer.Clear();
-        renderer.Present();
-        SDL_Delay(16);
-    }
-
     renderer.Shutdown();
     return 0;
 }
