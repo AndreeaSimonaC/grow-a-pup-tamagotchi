@@ -17,14 +17,29 @@ constexpr RestPose poses[]={
     {16,57,-1},{16,57,1},{4,47}
 };
 
+// Whole seated bodies and contact points in root-local pixels (PackVet).
+struct TreatmentPose { int x,y,padX,padY,shift; };
+constexpr TreatmentPose treatmentPoses[]={
+    {0,0,25,65,0}, {180,1,25,65,1}, {228,1,24,64,2},
+    {180,35,23,63,2}, {228,35,22,62,2}, {180,69,21,60,2},
+    {228,69,20,59,2}, {132,69,20,58,2}
+};
+
 struct Motion
 {
     food::Pose p;
     int lift=0, frame=0;
+    int posture=0;
     bool bed=false;
     pup::Rig rig() const
     {
         auto r=pup::Rig::seatedReaction(28,p.bounce,p.x,p.down,p.tilt);
+        if (posture)
+        {
+            auto shift=treatmentPoses[posture].shift;
+            r.neck=r.root.child(32+shift,43+p.down/2,p.tilt*0.25f);
+            r.tail=r.root.child(47,45);
+        }
         if (bed)
         {
             const auto pose=poses[frame];
@@ -42,7 +57,10 @@ struct Motion
     }
     pup::Transform paw(const pup::Rig& r) const
     {
-        return r.paws.child(25-lift*0.48f,6-lift,-lift*1.6f);
+        // Find the Bone still uses its original reaching gesture.
+        if(lift) return r.paws.child(25-lift*0.48f,6-lift,-lift*1.6f);
+        const auto& pose=treatmentPoses[posture];
+        return r.paws.child(pose.padX,pose.padY-59);
     }
 };
 
@@ -117,14 +135,16 @@ inline Motion sample(const home::Menu& menu,int blink)
         p.wag=t<2360?0:(t-2360)*2;
         break;
     case Action::Treatment:
-        m.lift=ease(t,{{200,0},{790,12},{2870,12},{3510,0}});
-        p.x=ease(t,{{0,0},{740,-4},{1600,1},{2430,-3},{3520,0}});
-        p.tilt=ease(t,{{0,0},{840,-10},{1330,6},{1920,-7},{2630,-10},{3600,0}});
-        p.down=ease(t,{{0,0},{830,4},{1270,0},{2380,4},{3560,0}});
-        p.perk=(t>1050 && t<1750) || t>3600;
-        if (t>1560 && t<1860) p.eyes=2;
-        if (t<2160) p.mouth=food::Mouth::Closed;
-        p.wag=t<2580?0:(t-2580)*2;
+        // Attention, weight transfer, fold, a steady hold, then unload.
+        m.posture=ease(t,{{0,0},{430,0},{710,1},{1260,7},{3030,7},{3670,1},{3960,0}});
+        p.x=ease(t,{{0,0},{390,-2},{950,1},{1930,2},{2570,1},{3660,1},{4060,0}});
+        p.tilt=ease(t,{{0,0},{520,-7},{1210,-4},{1670,2},{2450,-6},{3300,-4},{3950,0}});
+        p.down=ease(t,{{0,0},{440,3},{1130,1},{1650,0},{2380,2},{3320,2},{3950,0}});
+        p.perk=t>3890;
+        if ((t>1580 && t<2130) || (t>3510 && t<3920))
+            p.eyes=ease(t,{{1580,0},{1700,2},{1940,2},{2130,0},{3510,0},{3640,2},{3750,2},{3920,0}});
+        if(t>240 && t<2950) p.mouth=food::Mouth::Closed;
+        p.wag=t<3200?0:t-3200;
         break;
     case Action::Recovery: rest(m,t); break;
     }

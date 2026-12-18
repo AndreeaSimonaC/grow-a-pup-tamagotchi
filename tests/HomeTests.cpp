@@ -72,7 +72,7 @@ static void render(int scale)
             CHECK(pixel(64,78)==accessory);
             CHECK(pixel(10,130)==home::yellow);
             CHECK(pixel(40,130)==home::cream);
-            CHECK(pixel(18,9)==0xE86332 && pixel(25,9)==home::cream);
+            CHECK(pixel(18,9)==0xE86332 && pixel(32,9)==home::cream);
             CHECK(pixel(60,9)==0xED476B && pixel(102,9)==0xF59C10);
             CHECK(pixel(110,27)==home::ink);
             for (int x=0;x<128;++x)
@@ -138,13 +138,13 @@ static void render(int scale)
                         menu.tick(frame,stats);
                         preview("animation");
                         menu.tick(menu.duration()-frame-1,stats);
-                        CHECK(menu.phase()==Phase::Animation && stats.hunger.get()==35 &&
+                        CHECK(menu.phase()==Phase::Animation && stats.satiety.get()==65 &&
                               stats.happiness.get()==85 && stats.hydration.get()==50);
                         menu.tick(1,stats);
                         CHECK(menu.phase()==Phase::Result);
                         preview("result");
                         menu.tick(5000,stats);
-                        CHECK(stats.hunger.get()==(item==0?0:item==1?30:35));
+                        CHECK(stats.satiety.get()==(item==0?100:item==1?70:65));
                         CHECK(stats.happiness.get()==(item==0?90:item==1?100:88));
                         CHECK(stats.hydration.get()==(item==2?90:50));
                         tap();
@@ -155,7 +155,7 @@ static void render(int scale)
                             CHECK(!menu.refused());
                             menu.tick(menu.duration(),stats);
                             tap();
-                            CHECK(stats.hunger.get()==25 && stats.happiness.get()==100);
+                            CHECK(stats.satiety.get()==75 && stats.happiness.get()==100);
                         }
                         auto before=stats;
                         tap();
@@ -168,7 +168,7 @@ static void render(int scale)
                         menu.tick(menu.duration()-1200,stats);
                         CHECK(menu.phase()==Phase::Result && menu.refused());
                         preview("refused-result");
-                        CHECK(stats.hunger.get()==before.hunger.get() &&
+                        CHECK(stats.satiety.get()==before.satiety.get() &&
                               stats.happiness.get()==before.happiness.get() &&
                               stats.hydration.get()==before.hydration.get());
                         CHECK(stats.hygiene.get()==90 && stats.health.get()==100);
@@ -181,7 +181,7 @@ static void render(int scale)
                     CHECK(menu.foodItem()==home::FoodItem::Kibble);
                     menu.move(-1);
                     CHECK(menu.selected()==home::Activity::Food);
-                    CHECK(game.profile.needs.hunger.get()==35 && game.profile.needs.happiness.get()==85);
+                    CHECK(game.profile.needs.satiety.get()==65 && game.profile.needs.happiness.get()==85);
                 }
                 else menu.move(-1);
                 draw({21,35});
@@ -206,7 +206,7 @@ static void render(int scale)
                 menu.move(1);
             }
             CHECK(menu.selected()==home::Activity::Food);
-            game.profile.needs.hunger = -5;
+            game.profile.needs.satiety = -5;
             game.profile.needs.energy = 120;
             draw({0,0});
             CHECK(pixel(18,9)==home::cream && pixel(121,9)==0xF59C10);
@@ -252,23 +252,23 @@ static void thresholds()
     using namespace home;
     Needs needs;
     Appetite a;
-    needs.hunger=Appetite::full;
+    needs.satiety=Appetite::full;
     CHECK(a.refuses(FoodItem::Kibble,needs));
-    needs.hunger=Appetite::full+1;
+    needs.satiety=Appetite::full-1;
     CHECK(!a.refuses(FoodItem::Kibble,needs));
     needs.hydration=Appetite::hydrated-1;
     CHECK(!a.refuses(FoodItem::Water,needs));
     needs.hydration=Appetite::hydrated;
     CHECK(a.refuses(FoodItem::Water,needs));
-    needs.hunger=Appetite::snackSatisfied;
+    needs.satiety=Appetite::snackSatisfied;
     a.recordSnack();
     CHECK(!a.refuses(FoodItem::Treat,needs));
     a.tick(1000);
     a.recordSnack();
     CHECK(a.refuses(FoodItem::Treat,needs));
-    needs.hunger=100;
+    needs.satiety=0;
     CHECK(!a.refuses(FoodItem::Treat,needs));
-    needs.hunger=0;
+    needs.satiety=100;
     a.tick(Appetite::snackWindowMs-1000);
     CHECK(!a.refuses(FoodItem::Treat,needs));
 }

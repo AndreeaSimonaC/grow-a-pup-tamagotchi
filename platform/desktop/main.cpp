@@ -5,7 +5,7 @@
 #include "StartScreen.h"
 #include "HomeView.h"
 #include <ctime>
-#include "ProfileSlot.h"
+#include "DesktopSession.h"
 
 class DesktopClock final : public home::Clock
 {
@@ -22,17 +22,13 @@ public:
     }
 };
 
-static bool runMenu(DesktopRenderer& renderer)
+bool runMenu(DesktopRenderer& renderer,home::Clock& clock,ProfileSlot& slot,SessionDriver* driver)
 {
     DesktopCanvas canvas(renderer.GetRenderer());
     const char* base = SDL_GetBasePath();
     if (!base || !canvas.load((std::string(base) + "assets/branding/splash.png").c_str()))
         return false;
 
-    char* dir=SDL_GetPrefPath("With Knowledge","Grow-A-Pup");
-    if (!dir) return false;
-    ProfileSlot slot(std::string(dir)+"puppy.sav");
-    SDL_free(dir);
     bool replacing=false, yes=false, published=false;
     DesktopCanvas gamesArt(renderer.GetRenderer());
     bool gamesLoaded=false;
@@ -50,15 +46,24 @@ static bool runMenu(DesktopRenderer& renderer)
     GameInput input;
     StartScreen start;
     Adoption game;
+    // TEMP_VET_TEST begin — keep the entire visual test session off disk.
+    auto checkpoint=[&]() {
+#ifdef GROW_SESSION_TEST
+        return slot.write(game.profile);
+#else
+        slot.saved=game.profile;
+        return true;
+#endif
+    };
+    // TEMP_VET_TEST end
     home::Menu menu;
-    DesktopClock clock;
     enum class Page { Splash, Start, Adoption };
     Page page = Page::Splash;
     auto previous = SDL_GetTicks();
     for (;;)
     {
         const auto now = SDL_GetTicks();
-        const auto dt = static_cast<unsigned>(now - previous);
+        const auto dt = driver?driver->input():static_cast<unsigned>(now - previous);
         previous = now;
         auto namingActive = [&] {
             return page == Page::Adoption && game.page == Adoption::Page::Name;
@@ -68,14 +73,13 @@ static bool runMenu(DesktopRenderer& renderer)
         {
             const auto prior=menu.phase();
             const auto utc=clock.utcSeconds();
-            game.profile.needs.history.observe(utc);
             menu.tick(dt,game.profile.needs,utc);
             const auto& rest=game.profile.needs.rest;
             const auto& saved=slot.saved.needs.rest;
-            if ((prior!=menu.phase() || rest.state!=saved.state || rest.credited/60!=saved.credited/60)
-                && !slot.write(game.profile)) return false;
+            if ((prior!=menu.phase() || rest.state!=saved.state || (utc>slot.saved.needs.history.last && utc-slot.saved.needs.history.last>=60))
+                && !checkpoint()) return false; // TEMP_VET_TEST
         }
-        auto finish=[&]{ return game.page!=Adoption::Page::Home || slot.write(game.profile); };
+        auto finish=[&]{ return game.page!=Adoption::Page::Home || checkpoint(); }; // TEMP_VET_TEST
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -92,7 +96,7 @@ static bool runMenu(DesktopRenderer& renderer)
                     else
                     {
                         menu.release(game.profile.needs,clock.utcSeconds());
-                        if(menu.inSleep() && !slot.write(game.profile)) return false;
+                        if((menu.inSleep() || menu.inStatus()) && !checkpoint()) return false; // TEMP_VET_TEST
                     }
                 }
                 else if (event.type == SDL_EVENT_KEY_DOWN)
@@ -186,11 +190,7 @@ static bool runMenu(DesktopRenderer& renderer)
                     action=StartScreen::Action::None;
                 }
             }
-            if (action==StartScreen::Action::Continue)
-            {
-                game.resume(slot.saved);
-                menu.resumeSleep(game.profile.needs,clock.utcSeconds());
-            }
+            if(action==StartScreen::Action::Continue) game.resume(slot.saved);
             if (action==StartScreen::Action::NewGame || action==StartScreen::Action::Continue)
             {
                 if (!canvas.load((std::string(base) + "assets/sprites/customize.png").c_str()))
@@ -226,8 +226,15 @@ static bool runMenu(DesktopRenderer& renderer)
         {
             if (!published)
             {
-                game.profile.needs.history.observe(clock.utcSeconds());
-                if (!slot.write(game.profile)) return false;
+                auto local=clock.localTime();
+                auto now=clock.utcSeconds();
+                game.profile.needs.history.initialize(local.hour*3600+local.minute*60+now%60,now);
+                menu.resumeSleep(game.profile.needs,now);
+#ifndef GROW_SESSION_TEST // TEMP_VET_TEST begin — once after New Game or Continue
+                constexpr vet::Condition TEST_VET_CONDITION = vet::Condition::Injured;
+                game.profile.needs.condition=TEST_VET_CONDITION;
+#endif // TEMP_VET_TEST end
+                if (!checkpoint()) return false; // TEMP_VET_TEST
                 published=true;
             }
             if (menu.inGames() && !gamesLoaded)
@@ -250,7 +257,7 @@ static bool runMenu(DesktopRenderer& renderer)
                 if (!room.load((std::string(base) + "assets/sprites/home.png").c_str())) return false;
                 roomLoaded = true;
             }
-            if (menu.interactive() && !menu.inStatus() && !foodLoaded)
+            if (!foodLoaded)
             {
                 if (!foodArt.load((std::string(base) + "assets/sprites/food.png").c_str())) return false;
                 foodLoaded = true;
@@ -270,18 +277,27 @@ static bool runMenu(DesktopRenderer& renderer)
                 loadedActivity=atlas;
             }
             auto& scene=menu.inTraining() || menu.inSleep() || menu.inStatus()?trainingArt:room;
+            const int seconds=int(game.profile.needs.history.time());
             home::draw(menu.inGames()?gamesArt:scene,canvas,foodArt,
-                       activityArt,game,menu,clock.localTime(),&bedroom);
+                       activityArt,game,menu,{seconds/3600,seconds/60%60},&bedroom);
         }
+        if(driver) driver->rendered(renderer.GetRenderer(),game,menu);
         renderer.Present();
-        SDL_Delay(16);
+        if(!driver) SDL_Delay(16);
     }
 }
 
+#ifndef GROW_SESSION_TEST
 int main()
 {
     DesktopRenderer renderer;
-    if (!renderer.Initialize() || !runMenu(renderer))
+    if(!renderer.Initialize()) return 1;
+    char* dir=SDL_GetPrefPath("With Knowledge","Grow-A-Pup");
+    if(!dir) { renderer.Shutdown(); return 1; }
+    ProfileSlot slot(std::string(dir)+"puppy.sav");
+    SDL_free(dir);
+    DesktopClock clock;
+    if (!runMenu(renderer,clock,slot))
     {
         SDL_Log("Menu failed: %s", SDL_GetError());
         renderer.Shutdown();
@@ -290,3 +306,5 @@ int main()
     renderer.Shutdown();
     return 0;
 }
+
+#endif

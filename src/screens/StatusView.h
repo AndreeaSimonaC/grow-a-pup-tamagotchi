@@ -77,22 +77,21 @@ void bar(Canvas& c,int x,int y,int width,int value,unsigned color)
 inline std::string_view mood(const home::Needs& n)
 {
     if(n.condition==vet::Condition::Injured) return "A sore paw";
-    if(n.condition==vet::Condition::Sick || n.energy.get()<25) return "Ready for a nap";
-    if(n.hydration.get()<30) return "A little thirsty";
-    if(n.hunger.get()>=70) return "A little hungry";
+    if(n.condition==vet::Condition::Sick || n.energy.get()<life::tired) return "Ready for a nap";
+    if(n.hydration.get()<life::waterHint) return "A little thirsty";
+    if(n.satiety.get()<=life::hungry) return "A little hungry";
     if(n.health.get()<60 || n.condition==vet::Condition::Recovering) return "Time to rest";
-    if(n.hygiene.get()<35) return "Bath time?";
-    if(n.happiness.get()<50) return "Cuddle time?";
+    if(n.hygiene.get()<life::dirty) return "Bath time?";
+    if(n.happiness.get()<life::lonely) return "Cuddle time?";
     return "Feeling good!";
 }
 
 template<class Canvas>
 void needsPage(Canvas& c,const home::Needs& n)
 {
-    constexpr std::string_view names[]={"Hunger","Happiness","Energy","Hygiene","Health","Hydration"};
+    constexpr std::string_view names[]={"Satiety","Happiness","Energy","Hygiene","Health","Hydration"};
     constexpr unsigned colors[]={0xED8044,0xF66080,0xFFB222,0xBC82CE,0x29BDAE,0x2AA9BD};
-    // Same semantics as Home. A high Hunger bar means the pup is hungry.
-    const int values[]={n.hunger.get(),n.happiness.get(),n.energy.get(),
+    const int values[]={n.satiety.get(),n.happiness.get(),n.energy.get(),
                         n.hygiene.get(),n.health.get(),n.hydration.get()};
     for(int i=0;i<6;i++)
     {
@@ -117,13 +116,14 @@ void profilePage(Canvas& c,Canvas& puppy,const Adoption& game)
     r.eyes(puppy,game.puppy.eyeFrame());
     r.wear(puppy,profile.accessory);
     c.sprite({98,4,11,10},20,50);
-    c.sprite({98,4,11,10},104,79);
+    text(c,28,69,"OK",pine,true);
+    text(c,28,79,"Time",pine);
     text(c,68,106,profile.name,pine,true);
     label(c,18,119,h.migrated?"Tracked":"Age");
-    if(h.since)
+    if(h.since || h.origin!=life::day)
     {
         const auto days=h.days();
-        const auto amount=days?days:(h.last-h.since)/3600;
+        const auto amount=days?days:unsigned(h.age/3600);
         number(c,days?88:82,119,amount);
         label(c,days?93:87,119,days?(amount==1?"day":"days"):(amount==1?"hour":"hours"));
     }
@@ -155,7 +155,18 @@ void tricksPage(Canvas& c,Canvas& trainingArt,const home::Needs& n)
 template<class Canvas>
 void journalPage(Canvas& c,const History& h,int page)
 {
-    if(page==pages-1)
+    if(page==pages-2)
+    {
+        text(c,68,35,"Walks by place",pine,true);
+        for(int i=0;i<3;i++)
+        {
+            int y=53+29*i;
+            label(c,17,y,walk::trips[i].title);
+            number(c,117,y,h.destinations[i]);
+            c.fill(17,y+15,100,1,0xF3D9B3);
+        }
+    }
+    else if(page==pages-1)
     {
         label(c,17,34,"Games",true,pine);
         number(c,118,34,h.arcade.total());
@@ -199,7 +210,7 @@ void journalPage(Canvas& c,const History& h,int page)
     }
     c.sprite({130,1,6,10},33,140,true);
     c.sprite({130,1,6,10},96,140);
-    for(int j=0;j<pages;j++) c.dot(51+11*j,145,j==page?0xF9AC2A:0xE9D1A8);
+    for(int j=0;j<pages;j++) c.dot(46+11*j,145,j==page?0xF9AC2A:0xE9D1A8);
 }
 
 template<class Canvas>

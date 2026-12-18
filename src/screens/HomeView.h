@@ -79,7 +79,7 @@ void meters(Canvas& c, const Needs& needs)
 {
     constexpr unsigned heart[] = {0,0xCC,0x1FE,0x3FF,0x3FF,0x1FE,0xFC,0x78,0x30,0};
     constexpr unsigned bolt[] = {0x3C,0x78,0xF0,0x1E0,0x1FE,0x7C,0x78,0x70,0x60,0x40};
-    const int values[] = {needs.hunger.get(),needs.happiness.get(),needs.energy.get()};
+    const int values[] = {needs.satiety.get(),needs.happiness.get(),needs.energy.get()};
     constexpr unsigned colors[] = {0xE86332,0xED476B,0xF59C10};
     for (int i=0; i<3; ++i)
     {
@@ -121,9 +121,68 @@ void clockFace(Canvas& c, Time time)
 }
 
 template<class Canvas>
+void timeSettings(Canvas& c,const Menu& menu,const Needs& n)
+{
+    c.clear(0xFFEAC1);
+    naming::text(c,64,10,"GAME TIME",journal::pine,true);
+    constexpr std::string_view seasons[]={"Spring","Summer","Autumn","Winter"};
+    naming::text(c,64,24,seasons[int(n.history.season())],ink);
+    constexpr std::string_view names[]={"Real time","Cozy","Fast"};
+    for(int i=0;i<3;i++)
+    {
+        int y=40+26*i;
+        naming::pill(c,6,y,116,22,i==int(menu.choice(n))?yellow:cream);
+        journal::label(c,12,y+7,names[i],true);
+        journal::number(c,100,y+7,24/life::factors[i]);
+        journal::label(c,103,y+7,"h");
+    }
+    naming::text(c,64,123,"Hours per game day",ink);
+    naming::text(c,64,141,"OK to apply",journal::pine,true);
+}
+
+template<class Canvas>
+void livingRoom(Canvas& c,Canvas& dog,Canvas& face,const Adoption& game,unsigned ms)
+{
+    const auto& n=game.profile.needs;
+    const auto& h=n.history;
+    if(h.origin==life::day) return scene(c,dog,game);
+    background(c);
+    life::ambience(c,h,ms,false);
+    bool sleepy=n.energy.get()<life::tired || h.light()==life::Period::Night;
+    bool quiet=sleepy || h.light()==life::Period::Evening || n.happiness.get()<life::lonely ||
+               n.hygiene.get()<life::dirty || n.condition!=vet::Condition::Healthy;
+    bool hungry=n.satiety.get()<=life::hungry || n.hydration.get()<life::waterHint;
+    int t=ms%13700;
+    int glance=food::ease(t,{{0,0},{2300,0},{2860,3},{3800,3},{4500,0}});
+    int nod=quiet?food::ease(t,{{0,0},{5600,0},{6200,3},{7200,3},{8100,0}}):0;
+    food::Pose p;
+    p.eyes=nod==3?2:game.puppy.eyeFrame();
+    p.wag=int((ms/(quiet?2:1))%1000000);
+    p.perk=!quiet && ms>360 && ms<1030;
+    int breath=food::ease(ms%3800,{{0,0},{1800,1},{3500,0}});
+    auto rig=pup::Rig::seated({31,39},hungry?-glance:glance,nod-breath+(hungry?glance:0),
+                              hungry?-glance:glance);
+    dog.sprite({56,100,60,6},34,104);
+    food::drawPose(face,dog,game,p,rig);
+    if(nod==3 && t<6920) rig.head.draw(face,{0,134,26,18},-13,-12);
+    if(ms<2000 || (t>8800 && t<11000))
+    {
+        auto mood=journal::mood(n);
+        if(ms<2000) mood=h.age?"Welcome back!":"Hello!";
+        else if(mood=="Feeling good!")
+        {
+            constexpr std::string_view greetings[]={"Good morning!","Play time?","Cozy evening","Sleepy time"};
+            mood=greetings[int(h.light())];
+        }
+        naming::text(c,64,113,mood,ink,true);
+    }
+}
+
+template<class Canvas>
 void draw(Canvas& room, Canvas& character, Canvas& foodArt, Canvas& activityArt, const Adoption& game, const Menu& menu, Time time,
           Canvas* bedroom=nullptr)
 {
+    if(menu.settings()) return timeSettings(room,menu,game.profile.needs);
     if (menu.inGames()) return games::draw(room,character,foodArt,activityArt,game,menu);
     if (menu.inStatus()) return journal::draw(activityArt,character,room,game,menu);
     if (menu.inSleep() && bedroom)
@@ -150,7 +209,7 @@ void draw(Canvas& room, Canvas& character, Canvas& foodArt, Canvas& activityArt,
         if (menu.held()) room.fill(14,145,100*menu.held()/Menu::holdMs,3,0x29BDAE);
         return;
     }
-    scene(room,character,game);
+    livingRoom(room,character,foodArt,game,menu.idle());
     meters(room,game.profile.needs);
     clockFace(room,time);
     for (int i=0;i<4;++i)

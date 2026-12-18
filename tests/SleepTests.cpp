@@ -38,6 +38,8 @@ struct Session
     {
         game.page=Adoption::Page::Home;
         game.profile.name="Pip";
+        game.profile.needs.history.speed=life::Speed::Real;
+        game.profile.needs.advance(clock.now);
         menu.move(6);
         ok();
         CHECK(menu.inSleep());
@@ -75,7 +77,8 @@ static void lifecycle()
     s.tick(settleMs);
     m.back();
     m.move(-1);
-    CHECK(m.settled() && m.sleepAction()==Action::Nap);
+    CHECK(m.settled() && m.settings() && m.sleepAction()==Action::Nap);
+    m.back();
     s.clock.now+=120;
     s.tick(1);
     CHECK(n.energy.get()==80 && n.happiness.get()==86);
@@ -89,7 +92,7 @@ static void lifecycle()
     CHECK(m.waking() && n.rest.state==State::Waking);
     s.clock.now+=5000;
     s.tick(wakeMs);
-    CHECK(m.phase()==Phase::Result && n.energy.get()==80 && n.rest.state==State::Awake);
+    CHECK(m.phase()==Phase::Result && n.energy.get()==78 && n.rest.state==State::Awake);
     s.ok();
     CHECK(m.phase()==Phase::Menu);
     m.press();
@@ -167,22 +170,24 @@ static void offline(int kind)
     m.resumeSleep(restored,start+plan.seconds/2);
     CHECK(restored.energy.get()==n.energy.get());
     m.resumeSleep(restored,start+plan.seconds+86400);
-    CHECK(m.waking() && restored.energy.get()==std::min(100,12+plan.energy));
-    CHECK(restored.health.get()==90+plan.health && restored.happiness.get()==85+plan.happiness);
+    CHECK(m.waking() && restored.energy.get()==std::max(18,std::min(100,12+plan.energy)-36));
+    CHECK(restored.health.get()==90+plan.health && restored.happiness.get()==85+plan.happiness-12);
     auto record=profile::encode(again.saved);
     CHECK(profile::decode(record,p));
-    m.resumeSleep(p.needs,start+2*86400);
+    m.resumeSleep(p.needs,start+plan.seconds+86400);
     CHECK(m.waking() && profile::encode(p)==record);
     m.tick(wakeMs,p.needs,start+2*86400);
     CHECK(m.phase()==Phase::Result && p.needs.rest.state==State::Awake);
     // Previous record layout: unchanged profile prefix and FNV checksum.
     record=profile::encode(p);
     record[3]=1;
+    record[17]=100-record[17];
     profile::put(record,33,profile::checksum(record,33));
     CHECK(SDL_SaveFile(slot.path.c_str(),record.data(),profile::legacySize));
     ProfileSlot legacy(slot.path);
     p.needs.history={}; // Version one predates activity totals.
     p.needs.history.migrated=true;
+    p.needs.history.speed=life::Speed::Real;
     CHECK(legacy.valid && profile::encode(legacy.saved)==profile::encode(p));
     record[4]^=1;
     CHECK(!profile::decode(record,p,profile::legacySize));

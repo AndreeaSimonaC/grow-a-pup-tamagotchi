@@ -123,3 +123,13 @@ if(BUILD_TESTING)
     target_link_libraries(GamesTests PRIVATE SDL3::SDL3 PNG::PNG)
     add_test(NAME Games COMMAND GamesTests)
 endif()
+
+if(BUILD_TESTING)
+    add_executable(LifeTests tests/LifeTests.cpp platform/desktop/main.cpp
+        platform/desktop/DesktopCanvas.cpp platform/desktop/DesktopRenderer.cpp)
+    target_compile_definitions(LifeTests PRIVATE GROW_SESSION_TEST)
+    target_include_directories(LifeTests PRIVATE src/core src/screens platform/desktop)
+    target_link_libraries(LifeTests PRIVATE SDL3::SDL3 PNG::PNG)
+    add_test(NAME Life COMMAND LifeTests)
+    set_tests_properties(Life PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+endif()

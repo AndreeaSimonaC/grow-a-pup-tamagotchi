@@ -6,7 +6,7 @@ namespace profile
 {
 // Fixed-width little-endian wire format. No compiler padding or SDL types.
 constexpr int legacySize=37, sleepSize=51;
-constexpr int totalsAt=56, journalSize=96, gamesAt=journalSize-4, hashAt=gamesAt+32;
+constexpr int totalsAt=56, journalSize=96, gamesAt=journalSize-4, arcadeSize=128, hashAt=180;
 static_assert(totalsAt+4*int(journal::Event::Count)==gamesAt);
 using Record=std::array<std::uint8_t,hashAt+4>;
 inline void put(Record& b,int at,std::uint32_t value)
@@ -27,11 +27,11 @@ inline std::uint32_t checksum(const Record& b,int count=hashAt)
 }
 inline Record encode(const PuppyProfile& p)
 {
-    Record b{'G','A','P',4};
+    Record b{'G','A','P',5};
     const auto& n=p.needs;
     p.name.copy(reinterpret_cast<char*>(b.data()+4),NameScreen::limit);
     b[16]=int(p.accessory);
-    b[17]=n.hunger.get(); b[18]=n.happiness.get(); b[19]=n.energy.get();
+    b[17]=n.satiety.get(); b[18]=n.happiness.get(); b[19]=n.energy.get();
     b[20]=n.hygiene.get(); b[21]=n.health.get(); b[22]=n.hydration.get();
     b[23]=int(n.condition); b[24]=n.wet;
     put(b,25,n.groomedMs);
@@ -52,19 +52,35 @@ inline Record encode(const PuppyProfile& p)
         put(b,gamesAt+i*8,g.plays);
         put(b,gamesAt+i*8+4,g.best);
     }
+    const auto& h=n.history;
+    b[124]=int(h.speed);
+    put(b,125,h.origin);
+    put(b,129,std::uint32_t(h.age));
+    put(b,133,std::uint32_t(h.age>>32));
+    for(int i=0;i<5;i++) put(b,137+i*4,h.fractions[i]);
+    for(int i=0;i<3;i++) put(b,157+i*4,h.destinations[i]);
+    b[169]=n.appetite.count;
+    for(int i=0;i<n.appetite.count;i++) put(b,170+i*4,n.appetite.ages[i]);
     put(b,hashAt,checksum(b));
     return b;
 }
 inline bool decode(Record b,PuppyProfile& out,unsigned size=Record{}.size())
 {
-    if((size==legacySize && b[3]==1) || (size==sleepSize && b[3]==2) || (size==journalSize && b[3]==3))
+    if((size==legacySize && b[3]==1) || (size==sleepSize && b[3]==2) || (size==journalSize && b[3]==3) ||
+       (size==arcadeSize && b[3]==4))
     {
         // Verify the old bytes before adding fields. No history can be
         // inferred from a pet's current stats, mastery or sleep timestamps.
         if(get(b,size-4)!=checksum(b,size-4)) return false;
-        b[3]=4;
+        if(b[17]>100) return false;
+        b[17]=100-b[17];
+        b[3]=5;
         std::fill(b.begin()+size-4,b.end(),0);
         if(size<journalSize) b[55]=1;
+        // Old clocks ran in real seconds. Anchor local time on first Continue.
+        put(b,125,life::day);
+        put(b,129,get(b,51)-get(b,47));
+        if(size==sleepSize && get(b,39)) { put(b,47,get(b,39)); put(b,51,get(b,39)); }
         put(b,hashAt,checksum(b));
     }
     else if(size!=b.size() || get(b,hashAt)!=checksum(b)) return false;
@@ -76,7 +92,7 @@ inline bool decode(Record b,PuppyProfile& out,unsigned size=Record{}.size())
     p.name=name.draft;
     p.accessory=pup::Accessory(b[16]);
     auto& n=p.needs;
-    n.hunger=b[17]; n.happiness=b[18]; n.energy=b[19];
+    n.satiety=b[17]; n.happiness=b[18]; n.energy=b[19];
     n.hygiene=b[20]; n.health=b[21]; n.hydration=b[22];
     n.condition=vet::Condition(b[23]); n.wet=b[24]!=0;
     n.groomedMs=get(b,25);
@@ -86,6 +102,23 @@ inline bool decode(Record b,PuppyProfile& out,unsigned size=Record{}.size())
        slumber::timestamp(n.rest.started)!=n.rest.started || slumber::timestamp(n.rest.last)!=n.rest.last)
         return false;
     auto& history=n.history;
+    if(b[124]>2 || get(b,125)>life::day || b[169]>home::Appetite::snackLimit) return false;
+    history.speed=life::Speed(b[124]);
+    history.origin=get(b,125);
+    history.age=get(b,129)|(life::Seconds(get(b,133))<<32);
+    if(history.age>life::Seconds(UINT32_MAX)*24) return false;
+    for(int i=0;i<5;i++)
+    {
+        history.fractions[i]=get(b,137+i*4);
+        if(history.fractions[i]>=life::day) return false;
+    }
+    for(int i=0;i<3;i++) history.destinations[i]=get(b,157+i*4);
+    n.appetite.count=b[169];
+    for(int i=0;i<n.appetite.count;i++)
+    {
+        n.appetite.ages[i]=get(b,170+i*4);
+        if(n.appetite.ages[i]>=home::Appetite::snackWindowMs) return false;
+    }
     history.since=get(b,47);
     history.last=get(b,51);
     history.migrated=b[55]!=0;
