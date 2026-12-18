@@ -138,6 +138,57 @@ for($n=0;$n -lt $poses.Count;$n++){
         }
     }
 }
+# Treatment drawings share a fixed cushion baseline.
+# Pixel contours from the shoulder to the curled toes. Each pair of
+# strings gives the left and right edge of the leg on consecutive rows.
+# Edges are offsets from x=14 and x=23 respectively.
+$keys=@(
+    @(1,'',''),
+    @(2,'777766666665555566','566666666666666665'),
+    @(2,'77776666555544455','56666666655555554'),
+    @(2,'7777666554443334','5666666655444443'),
+    @(2,'77766543322223','56666543333332'),
+    @(2,'7766543221112','5666543222221'),
+    @(2,'776532111123','566543222221')
+)
+for($k=0;$k -lt $keys.Count;$k++){
+    $load,$left,$right=$keys[$k]
+    $ox=if($k -eq 6){132-8}else{180+48*($k%2)-8}
+    $oy=1+34*[math]::Floor($k/2)-38
+    if($k -eq 6){$oy=69-38}
+    # Roll the shoulders toward the supporting leg, keeping the hips planted.
+    for($y=38;$y -lt 72;$y++){
+        $shift=[int][math]::Round($load*[math]::Min(1,[math]::Max(0,(61-$y)/12)))
+        Stamp $dog 8 $y (48-$shift) 1 (8+$shift) $y
+    }
+    if(!$k){continue}
+    # Reconstruct the supporting haunch and the soft shaded belly.
+    for($y=53;$y -le 70;$y++){
+        for($x=19;$x -le 30;$x++){
+            $sample=if($x -lt 21 -and $y -ge 60){$x-2}
+                    elseif($x -eq 21 -and $y -ge 60){18}
+                    else{31+[math]::Min(3,[math]::Abs($x-27))}
+            $sheet.SetPixel(($ox+$x),($oy+$y),$dog.GetPixel($sample,$y))
+        }
+    }
+    # Paint the entire leg in one pass so there is no outline at the wrist.
+    for($v=0;$v -lt $left.Length;$v++){
+        $y=51+$v
+        $x0=14+[int]$left.Substring($v,1)
+        $x1=23+[int]$right.Substring($v,1)
+        $remaining=$left.Length-1-$v
+        $sy=if($remaining -le 4){69-$remaining}
+            else{51+[int][math]::Round(13*$v/($left.Length-5))}
+        for($x=$x0;$x -le $x1;$x++){
+            $sx=20+[int][math]::Round(9*($x-$x0)/($x1-$x0))
+            $color=$dog.GetPixel($sx,$sy)
+            if($v -ge 3 -and ($x -eq $x0 -or $x -eq $x1)){
+                $color=$dog.GetPixel(30,65)
+            }
+            $sheet.SetPixel(($ox+$x),($oy+$y),$color)
+        }
+    }
+}
 $dog.Dispose()
 $face.Dispose()
 Heart 112 89

@@ -160,10 +160,11 @@ void draw(Canvas& c,Canvas& dog,Canvas& face,Canvas& standing,Canvas& poses,
         if(drift<2600) text(c,87,56-drift/110,"Z",ink,true);
         if(drift>480 && drift<2600) text(c,96,53-drift/110,"z",ink);
         const int energy=game.profile.needs.energy.get();
-        c.fill(14,125,100,4,food::cream);
-        if(energy) c.fill(14,125,energy,4,0x29BDAE);
-        pill(c,25,135,78,19,food::yellow);
-        text(c,64,141,"OK Wake up",food::brown,true);
+        c.fill(14,124,100,3,food::cream);
+        if(energy) c.fill(14,124,energy,3,0x29BDAE);
+        text(c,64,149,"Left or Right - Time",ink);
+        pill(c,25,129,78,17,food::yellow);
+        text(c,64,134,"OK Wake up",food::brown,true);
     }
     else text(c,64,136,menu.waking()?"Waking up":bedtime?"Good night!":"Nap time",ink,true);
 }

@@ -91,17 +91,17 @@ void instruments(Canvas& c,const home::Menu& menu,const Motion& m,const pup::Rig
     case Action::Treatment:
     {
         auto paw=m.paw(r);
-        if (t<1440) paw.draw(c,{166,25,6,5},-3,-3);
-        if (t>720 && t<2070)
+        if (t<1780) paw.draw(c,{166,25,6,5},-3,-3);
+        if (t>1030 && t<2250)
         {
-            int x=ease(t,{{720,-58},{1070,-4},{1250,3},{1480,-4},{1660,2},{2070,-58}});
+            int x=ease(t,{{1030,-60},{1480,-2},{1650,2},{1840,-2},{1990,1},{2250,-60}});
             paw.child(x,0,x/2).draw(c,{130,23,17,17},-8,-8);
         }
-        if (t>=1980)
+        if (t>=2290)
         {
-            int x=ease(t,{{1980,-58},{2440,1},{2660,0}});
-            int turn=ease(t,{{1980,-33},{2440,18},{2720,0}});
-            paw.child(x,0,turn).draw(c,patch,-6,-4);
+            // Unroll from the inner edge across the pad, already in contact.
+            int width=ease(t,{{2290,0},{2740,patch.width}});
+            if(width) paw.draw(c,{patch.x+patch.width-width,patch.y,width,patch.height},7-width,-4);
         }
         break;
     }
@@ -136,17 +136,18 @@ void restingPuppy(Canvas& c,Canvas& puppy,const Motion& m,const pup::Rig& r,pup:
 }
 
 template<class Canvas>
-void draw(Canvas& c,Canvas& puppy,Canvas& faces,const Adoption& game,const home::Menu& menu)
+void patient(Canvas& c,Canvas& puppy,Canvas& faces,const Motion& m,const pup::Rig& r,pup::Accessory item)
 {
-    const int t=menu.elapsed();
-    const auto m=sample(menu,game.puppy.eyeFrame());
-    const auto r=m.rig();
-    const auto item=game.profile.accessory;
-    clinic(c,m.bed);
     if (m.bed) restingPuppy(c,puppy,m,r,item);
     else
     {
-        body(puppy,m,r);
+        if(m.posture)
+        {
+            const auto& pose=treatmentPoses[m.posture];
+            r.drawTail(puppy,CustomizeScreen::wagFrame(m.p.wag));
+            r.root.draw(c,{pose.x,pose.y,48,34},8,38);
+        }
+        else body(puppy,m,r);
         if (item!=pup::Accessory::Cap) r.wear(puppy,item);
         if (m.p.perk) r.head.draw(faces,{0,153,64,49},-32,-43);
         else r.head.draw(faces,{0,86,64,44},-32,-38);
@@ -156,6 +157,17 @@ void draw(Canvas& c,Canvas& puppy,Canvas& faces,const Adoption& game,const home:
     if (m.p.mouth==food::Mouth::Closed) r.head.draw(faces,{66,86,22,18},-11,-12);
     if (m.p.mouth==food::Mouth::Bite) r.head.draw(faces,{0,134,26,18},-13,-12);
     if (m.p.mouth==food::Mouth::Lip) r.head.draw(faces,{26,134,26,18},-13,-12);
+}
+
+template<class Canvas>
+void draw(Canvas& c,Canvas& puppy,Canvas& faces,const Adoption& game,const home::Menu& menu)
+{
+    const int t=menu.elapsed();
+    const auto m=sample(menu,game.puppy.eyeFrame());
+    const auto r=m.rig();
+    const auto item=game.profile.accessory;
+    clinic(c,m.bed);
+    patient(c,puppy,faces,m,r,item);
     int choice=int(menu.vetAction());
     if (menu.phase()==home::Phase::Menu)
     {

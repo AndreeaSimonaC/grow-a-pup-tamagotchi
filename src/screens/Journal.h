@@ -1,5 +1,5 @@
 #pragma once
-#include "SleepState.h"
+#include "Life.h"
 #include "Games.h"
 #include <array>
 #include <limits>
@@ -9,24 +9,19 @@ namespace journal
 {
 enum class Section { Needs, Profile, Tricks, Journal };
 enum class Event { Meal, Treat, Drink, Bath, Walk, Training, Nap, Bedtime, Checkup, Count };
-constexpr int pages=4;
-constexpr unsigned day=86400, youngDays=14, adultDays=60;
+constexpr int pages=5;
+using life::day;
+using life::youngDays;
+using life::adultDays;
 static_assert(youngDays<adultDays);
 
-struct History
+struct History : life::World
 {
     std::array<std::uint32_t,int(Event::Count)> totals{};
-    slumber::Seconds since=0, last=0;
+    std::array<std::uint32_t,3> destinations{};
     bool migrated=false;
     games::Records arcade;
 
-    void observe(slumber::Seconds now)
-    {
-        if(!slumber::timestamp(now)) return;
-        if(!since) since=now;
-        last=std::max(last,now);
-    }
-    unsigned days() const { return (last-since)/day; }
     std::string_view stage() const
     {
         return days()<youngDays?"Puppy":days()<adultDays?"Young Dog":"Adult";

@@ -17,22 +17,6 @@ private:
     int value;
 };
 
-struct Needs
-{
-    Percent hunger{35}; // Higher means hungrier.
-    Percent happiness{85};
-    Percent energy{70};
-    Percent hygiene{90};
-    Percent health{100};
-    Percent hydration{50};
-    vet::Condition condition=vet::Condition::Healthy;
-    bool wet=false;
-    unsigned groomedMs=0;
-    slumber::Rest rest;
-    journal::History history;
-    std::array<Percent,4> mastery{{0,0,0,0}};
-};
-
 struct Time
 {
     int hour = 0, minute = 0;
@@ -66,19 +50,19 @@ inline constexpr unsigned alreadyDryMs=1800, groomingMs=30000;
 struct Serving
 {
     unsigned durationMs;
-    int hunger, happiness, hydration;
+    int satiety, happiness, hydration;
     std::string_view message, refusal;
 };
 
 inline constexpr Serving servings[] = {
-    {4000, -35,  5,  0, "Yummy!", "Not hungry!"},
-    {3000,  -5, 15,  0, "Happy pup!", "No more treats!"},
+    {4000,  35,  5,  0, "Yummy!", "Not hungry!"},
+    {3000,   5, 15,  0, "Happy pup!", "No more treats!"},
     {3800,   0,  3, 40, "All refreshed!", "Not thirsty!"}
 };
 
 struct Appetite
 {
-    static constexpr int full = 10, snackSatisfied = 25, hydrated = 85;
+    static constexpr int full = 90, snackSatisfied = 75, hydrated = 85;
     static constexpr unsigned snackWindowMs = 60000;
     static constexpr int snackLimit = 2;
     static constexpr unsigned refusalMs = 2400;
@@ -104,17 +88,64 @@ struct Appetite
         ages[count++]=0;
     }
 
+    template<class Needs>
     bool refuses(FoodItem item, const Needs& needs) const
     {
         switch (item)
         {
-        case FoodItem::Kibble: return needs.hunger.get()<=full;
-        case FoodItem::Treat: return count>=snackLimit && needs.hunger.get()<=snackSatisfied;
+        case FoodItem::Kibble: return needs.satiety.get()>=full;
+        case FoodItem::Treat: return count>=snackLimit && needs.satiety.get()>=snackSatisfied;
         case FoodItem::Water: return needs.hydration.get()>=hydrated;
         }
         return false;
     }
 };
+struct Needs
+{
+    Percent satiety{65};
+    Percent happiness{85};
+    Percent energy{70};
+    Percent hygiene{90};
+    Percent health{100};
+    Percent hydration{50};
+    vet::Condition condition=vet::Condition::Healthy;
+    bool wet=false;
+    unsigned groomedMs=0;
+    slumber::Rest rest;
+    journal::History history;
+    std::array<Percent,4> mastery{{0,0,0,0}};
+
+    Appetite appetite;
+    void advance(slumber::Seconds now,unsigned dt=0)
+    {
+        const auto previous=history.last;
+        const bool running=history.origin!=life::day || previous || rest.state==slumber::State::Sleeping;
+        const auto elapsed=history.advanceClock(now,running?dt:0);
+        // Short cosmetic and snack timers use real milliseconds.
+        const unsigned realMs=previous && !dt && history.last>previous?
+            std::min(history.last-previous,60u)*1000:dt;
+        appetite.tick(realMs);
+        groomedMs-=std::min(realMs,groomedMs);
+        if(!elapsed) return;
+        const auto asleep=rest.state==slumber::State::Sleeping?
+            unsigned(std::min<life::Seconds>(elapsed,rest.plan().seconds-rest.credited)):0;
+        rest.credit(*this,history.last,asleep);
+        const auto awake=elapsed-asleep;
+        auto consume=[&](int i,Percent& value,life::Drain rate,life::Seconds seconds)
+        {
+            auto units=history.fractions[i]+seconds*rate.perDay;
+            history.fractions[i]=unsigned(units%life::day);
+            auto available=std::max(0,value.get()-rate.floor);
+            value=value.get()-int(std::min<life::Seconds>(available,units/life::day));
+        };
+        consume(0,satiety,life::food,elapsed);
+        consume(1,hydration,life::water,elapsed);
+        consume(2,happiness,life::joy,awake);
+        consume(3,hygiene,life::cleanliness,elapsed);
+        consume(4,energy,life::stamina,awake);
+    }
+};
+
 enum class Activity { Food, Bath, Games, Walk, Vet, Training, Sleep, Status };
 inline constexpr std::string_view titles[] = {
     "FOOD","BATH","GAMES","WALK","VET","TRAINING","SLEEP","STATUS"
@@ -129,6 +160,10 @@ public:
     bool inside() const { return inside_; }
     unsigned held() const { return held_; }
 
+    unsigned idle() const { return idle_; }
+    bool thirsty() const { return thirsty_; }
+    bool settings() const { return settings_; }
+    life::Speed choice(const Needs& n) const { return life::Speed((int(n.history.speed)+offset_)%3); }
     bool inFood() const { return inside_ && selected()==Activity::Food; }
     bool inBath() const { return inside_ && selected()==Activity::Bath; }
     bool inVet() const { return inside_ && selected()==Activity::Vet; }
@@ -143,8 +178,8 @@ public:
     bool settled() const { return resting() && elapsed_>=slumber::settleMs; }
     void resumeSleep(Needs& needs,slumber::Seconds now)
     {
+        needs.advance(now);
         if(needs.rest.state==slumber::State::Awake) return;
-        needs.rest.advance(needs,now,0);
         index_=int(Activity::Sleep);
         inside_=true;
         refused_=false;
@@ -181,6 +216,8 @@ public:
 
     void move(int direction)
     {
+        if(settings_) { if(!holding_) offset_=(offset_+direction+3)%3; return; }
+        if(settled() && !holding_) { settings_=true; return; }
         if (!inside_) index_ = (index_ + direction + 8) % 8;
         else if (inGames() && !holding_)
         {
@@ -229,6 +266,7 @@ public:
     void back()
     {
         cancelPress();
+        if(settings_) { settings_=false; offset_=0; return; }
         if (interactive() && phase_ != Phase::Menu)
         {
             if (inGames() || inTraining() || phase_ != Phase::Animation) enter(Phase::Menu);
@@ -241,6 +279,14 @@ public:
         if (!holding_) return;
         cancelPress();
         if (!interactive()) return;
+        needs.advance(now);
+        if(settings_)
+        {
+            needs.history.speed=choice(needs);
+            settings_=false;
+            offset_=0;
+            return;
+        }
         if(inGames())
         {
             if(phase_==Phase::Result) enter(Phase::Menu);
@@ -268,13 +314,13 @@ public:
                 browser_.page=0;
                 enter(Phase::Reading);
             }
+            else if(browser_.section==journal::Section::Profile) settings_=true;
             return;
         }
         if (inSleep() && phase_!=Phase::Result)
         {
             if(settled())
             {
-                needs.rest.advance(needs,now,0);
                 needs.rest.state=slumber::State::Waking;
                 waking_=true;
             }
@@ -282,7 +328,7 @@ public:
             {
                 waking_=false;
                 refused_=sleepAction_==slumber::Action::Wake;
-                if(!refused_) needs.rest.start(sleepAction_,now);
+                if(!refused_) needs.rest.start(sleepAction_,needs.history.last);
             }
             enter(Phase::Animation);
             return;
@@ -303,14 +349,15 @@ public:
             else if (inWalk())
             {
                 outing_.begin();
-                refused_=needs.energy.get()<walk::minimumEnergy;
+                thirsty_=needs.hydration.get()<=life::thirsty;
+                refused_=thirsty_ || needs.energy.get()<walk::minimumEnergy;
             }
             else if (inVet())
             {
                 care_=vet::plan(vet_,needs.condition,needs.energy.get());
                 refused_=!care_.needed;
             }
-            else refused_ = inBath() ? bath_==BathAction::Dry && !needs.wet : appetite_.refuses(food_,needs);
+            else refused_ = inBath() ? bath_==BathAction::Dry && !needs.wet : needs.appetite.refuses(food_,needs);
             enter(Phase::Animation);
         }
         else if (phase_ == Phase::Result) enter(Phase::Menu);
@@ -318,8 +365,8 @@ public:
 
     void tick(unsigned dt, Needs& needs,slumber::Seconds now=0)
     {
-        appetite_.tick(dt);
-        needs.groomedMs-=std::min(dt,needs.groomedMs);
+        needs.advance(now,dt);
+        if(!inside_) idle_+=dt;
         if (holding_ && (held_ += dt) >= holdMs)
         {
             back();
@@ -329,12 +376,12 @@ public:
         if (inWalk() && phase_==Phase::Animation) outing_.tick(dt,elapsed_);
         if (resting())
         {
-            const unsigned priorSeconds=elapsed_/1000;
-            elapsed_+=dt;
-            needs.rest.advance(needs,now,elapsed_/1000-priorSeconds);
+            elapsed_=std::min(elapsed_+dt,3600000000u);
             if(needs.rest.state==slumber::State::Waking)
             {
                 cancelPress();
+                settings_=false;
+                offset_=0;
                 waking_=true;
                 enter(Phase::Animation);
             }
@@ -379,6 +426,8 @@ public:
             cancelPress();
             if (refused_) return enter(Phase::Menu);
             needs.history.record(journal::Event::Walk);
+            auto& visits=needs.history.destinations[int(outing_.place)];
+            if(visits<UINT32_MAX) ++visits;
             const auto& delta=outing_.trip();
             needs.happiness=needs.happiness.get()+delta.happiness;
             needs.energy=needs.energy.get()+delta.energy;
@@ -412,10 +461,10 @@ public:
             constexpr journal::Event served[]={journal::Event::Meal,journal::Event::Treat,journal::Event::Drink};
             needs.history.record(served[int(food_)]);
             const auto& delta = serving();
-            needs.hunger = needs.hunger.get() + delta.hunger;
+            needs.satiety = needs.satiety.get() + delta.satiety;
             needs.happiness = needs.happiness.get() + delta.happiness;
             needs.hydration = needs.hydration.get() + delta.hydration;
-            if (food_==FoodItem::Treat) appetite_.recordSnack();
+            if (food_==FoodItem::Treat) needs.appetite.recordSnack();
         }
         enter(Phase::Result);
     }
@@ -439,7 +488,9 @@ private:
     vet::Care care_{};
     BathAction bath_=BathAction::Wash;
     Phase phase_ = Phase::Menu;
-    Appetite appetite_;
+    bool settings_=false, thirsty_=false;
+    int offset_=0;
+    unsigned idle_=0;
     bool refused_ = false;
     unsigned elapsed_ = 0;
     int index_ = 0;

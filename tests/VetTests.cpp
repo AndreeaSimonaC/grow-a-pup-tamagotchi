@@ -100,13 +100,17 @@ static void test(SDL_Renderer* renderer,SDL_Surface* surface,int accessory,bool 
         puppy.drawn=clinic.drawn=0;
         puppy.anchor=r.anchor(game.profile.accessory);
         clinic.anchor=m.restAnchor(r,game.profile.accessory);
-        if (m.bed)
+        if (m.bed || menu.vetAction()==A::Treatment)
         {
             CHECK(SDL_SetRenderDrawColor(renderer,0,0,0,0));
             CHECK(SDL_RenderClear(renderer));
-            vet::restingPuppy(clinic,puppy,m,r,game.profile.accessory);
-            if (m.p.mouth==food::Mouth::Closed)
-                r.head.draw(faces,{66,86,22,18},-11,-12);
+            vet::patient(clinic,puppy,faces,m,r,game.profile.accessory);
+            if(m.posture)
+            {
+                auto pad=m.paw(r);
+                CHECK(pad.y>=86 && pad.y<=93);
+                CHECK(pad.angle==0);
+            }
             CHECK(SDL_FlushRenderer(renderer));
             connected(surface);
             puppy.drawn=clinic.drawn=0;
@@ -188,6 +192,12 @@ static void test(SDL_Renderer* renderer,SDL_Surface* surface,int accessory,bool 
             CHECK(anchor.angle==((accessory==0 || accessory==2)?r.neck.angle:r.head.angle));
             render();
             if (v.file && t==v.frame) shot(base);
+            if(v.action==A::Treatment && needed)
+            {
+                if(t==1300) shot(base+"-raised");
+                if(t==2700) shot(base+"-bandage");
+                if(t==4220) shot(base+"-relief");
+            }
             if (t%60==0) append();
             tick(20);
         }

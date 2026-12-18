@@ -1,5 +1,6 @@
 #pragma once
 #include "WalkMotion.h"
+#include "Ambience.h"
 #include "FoodView.h"
 
 namespace walk
@@ -93,10 +94,10 @@ void trail(Canvas& c,int scroll,bool woods)
 }
 
 template<class Canvas>
-void landscape(Canvas& c, Place place,int t,const Motion& m)
+void landscape(Canvas& c, Place place,int t,const Motion& m,bool night=false)
 {
     c.clear(place==Place::Forest?0xB3EAC5:0x66D9FA);
-    c.sprite(sun,93,9);
+    if(!night) c.sprite(sun,93,9);
     for (int x=-45-((t/220+m.scroll/7)%99);x<128;x+=99)
     {
         c.sprite(cloud,x,27);
@@ -129,7 +130,9 @@ void explore(Canvas& c, Canvas& puppy, Canvas& faces,const Adoption& game,const 
     const auto& trip=menu.outing();
     int t=menu.elapsed();
     auto m=sample(menu,game.puppy.eyeFrame());
-    landscape(c,trip.place,t,m);
+    const auto& world=game.profile.needs.history;
+    landscape(c,trip.place,t,m,world.origin!=life::day && world.light()==life::Period::Night);
+    life::ambience(c,world,t,true);
     if (trip.place==Place::Beach)
         for (auto mark:trip.tracks)
         {
@@ -181,7 +184,9 @@ void draw(Canvas& c,Canvas& puppy,Canvas& faces,const Adoption& game,const home:
     if (menu.phase()==home::Phase::Animation && !menu.refused())
         return explore(c,puppy,faces,game,menu);
     int t=menu.elapsed();
-    landscape(c,menu.outing().place,t,{});
+    const auto& world=game.profile.needs.history;
+    landscape(c,menu.outing().place,t,{},world.origin!=life::day && world.light()==life::Period::Night);
+    life::ambience(c,world,t,true);
     food::Pose p;
     p.eyes=game.puppy.eyeFrame();
     p.wag=t*2;
@@ -200,7 +205,7 @@ void draw(Canvas& c,Canvas& puppy,Canvas& faces,const Adoption& game,const home:
     }
     else food::hearts(faces,t);
     naming::pill(c,4,5,120,19,food::cream);
-    naming::text(c,64,11,menu.refused()?"Too sleepy!":menu.outing().trip().message,food::brown,true);
+    naming::text(c,64,11,menu.refused()?(menu.thirsty()?"Water first!":"Too sleepy!"):menu.outing().trip().message,food::brown,true);
     if(!menu.refused()) food::button(c,37,"OK",true);
 }
 }

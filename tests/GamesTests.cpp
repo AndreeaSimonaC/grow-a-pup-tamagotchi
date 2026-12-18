@@ -190,7 +190,7 @@ static void persistence()
         g.complete(Kind(i),3);
         CHECK(g.games[i].plays==2 && g.games[i].best==(i==2?2:3));
     }
-    p.n.history.observe(1800000000);
+    p.n.advance(1800000000);
     p.n.history.record(journal::Event::Meal);
     p.n.mastery[1]=65;
     ProfileSlot slot("games-test.sav");
@@ -200,6 +200,8 @@ static void persistence()
     auto bytes=profile::encode(p.game.profile);
     CHECK(profile::encode(saved.saved)==bytes);
     bytes[3]=3;
+    bytes[17]=100-bytes[17];
+    p.n.history.speed=life::Speed::Real;
     profile::put(bytes,profile::gamesAt,profile::checksum(bytes,profile::gamesAt));
     CHECK(SDL_SaveFile(slot.path.c_str(),bytes.data(),profile::journalSize));
     ProfileSlot old(slot.path);
@@ -344,7 +346,7 @@ static void render(SDL_Renderer* renderer,SDL_Surface* surface,bool preview)
         }
         p.hold();
         m.move(5); p.ok(); m.move(-1); p.ok(); m.move(-1);
-        CHECK(m.inStatus() && m.browser().page==3);
+        CHECK(m.inStatus() && m.browser().page==journal::pages-1);
         home::draw(art,dog,face,journalArt,p.game,m,{});
         CHECK(SDL_RenderPresent(renderer));
         if(!item) shot("games-journal");

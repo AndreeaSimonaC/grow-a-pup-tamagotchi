@@ -75,7 +75,7 @@ static void scene(int id, bool preview, SDL_Surface* surface, SDL_Renderer* rend
     }
     home::Menu menu;
     home::Needs stats;
-    if (id==3) stats.hunger=0;
+    if (id==3) stats.satiety=100;
     menu.press();
     menu.release(stats);
     menu.move(id%3);

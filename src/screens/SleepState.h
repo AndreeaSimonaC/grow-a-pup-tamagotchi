@@ -34,18 +34,13 @@ struct Rest
     // Pay only the difference between two cumulative targets. Fractional
     // progress survives frequent ticks, shutdowns and repeated loads.
     template<class Needs>
-    void advance(Needs& needs,Seconds now,Seconds runtime)
+    void credit(Needs& needs,Seconds now,Seconds delta)
     {
         if(state!=State::Sleeping) return;
         now=timestamp(now);
         const auto p=plan();
         if(now && !last) started=last=now;
-        Seconds delta=now>last?now-last:0;
-        if(!now) delta=runtime;
-        delta=std::min(delta,p.seconds-credited);
-        // Keep the high-water mark when an RTC moves backwards. If
-        // temporarily unavailable, carry live seconds forward once.
-        if(last) last=std::min<Seconds>(4102444799u,last+delta);
+        last=std::max(now,last);
         const Seconds next=credited+delta;
         auto increment=[&](int amount){
             return int(next*amount/p.seconds)-int(credited*amount/p.seconds);

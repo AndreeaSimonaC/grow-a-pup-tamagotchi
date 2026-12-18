@@ -62,13 +62,15 @@ static PuppyProfile completeActivities()
     Session s;
     s.p.name="Maple";
     // Start the preview puppy with room for each reward.
-    s.n.hunger=80;
+    s.n.satiety=20;
     s.n.happiness=17;
     s.n.health=84;
     s.n.hygiene=41;
     s.n.hydration=37;
-    s.n.history.observe(epoch);
-    s.n.history.observe(epoch+9*journal::day);
+    s.n.history.speed=life::Speed::Real;
+    s.n.advance(epoch-9*journal::day);
+    s.n.history.last=epoch;
+    s.n.history.age=9*journal::day;
     s.p.accessory=pup::Accessory::Bandana;
     for(int i=0;i<3;i++)
     {
@@ -101,7 +103,7 @@ static PuppyProfile completeActivities()
     {
         s.visit(Activity::Sleep,i);
         s.ok();
-        s.menu.resumeSleep(s.n,epoch+s.n.rest.plan().seconds);
+        s.menu.resumeSleep(s.n,s.n.history.last+s.n.rest.plan().seconds);
         CHECK(s.menu.waking());
         s.finish(i?Event::Bedtime:Event::Nap);
     }
@@ -113,7 +115,7 @@ static PuppyProfile completeActivities()
 static void rejected()
 {
     Session s;
-    s.n.hunger=0;
+    s.n.satiety=100;
     s.n.hydration=100;
     for(int i:{0,2})
     {
@@ -158,25 +160,27 @@ static void persistence(PuppyProfile p)
     using namespace journal;
     auto& h=p.needs.history;
     CHECK(h.stage()=="Puppy" && h.days()==9);
-    h.observe(epoch+youngDays*day);
+    const auto birth=h.since;
+    p.needs.advance(birth+youngDays*day);
     CHECK(h.stage()=="Young Dog");
-    h.observe(epoch+adultDays*day);
-    h.observe(epoch);
-    h.observe(0);
+    p.needs.advance(birth+adultDays*day);
+    p.needs.advance(epoch);
+    p.needs.advance(0);
     CHECK(h.stage()=="Adult" && h.days()==adultDays);
-    p.needs.rest.start(slumber::Action::Bedtime,epoch+adultDays*day);
-    p.needs.rest.advance(p.needs,epoch+adultDays*day+3600,0);
+    p.needs.rest.start(slumber::Action::Bedtime,birth+adultDays*day);
+    p.needs.advance(birth+adultDays*day+3600);
     ProfileSlot slot("status-test.sav");
     CHECK(slot.write(p));
     ProfileSlot reload(slot.path);
     CHECK(reload.valid && profile::encode(reload.saved)==profile::encode(p));
-    reload.saved.needs.history.observe(epoch+(adultDays+8)*day);
+    reload.saved.needs.advance(birth+(adultDays+8)*day);
     CHECK(reload.saved.needs.history.days()==adultDays+8);
     for(int version:{1,2})
     {
         auto b=profile::encode(p);
         int size=version==1?profile::legacySize:profile::sleepSize;
         b[3]=version;
+        b[17]=100-b[17];
         profile::put(b,size-4,profile::checksum(b,size-4));
         CHECK(SDL_SaveFile(slot.path.c_str(),b.data(),size));
         ProfileSlot migrated(slot.path);
@@ -184,9 +188,12 @@ static void persistence(PuppyProfile p)
         auto expected=p;
         expected.needs.history={};
         expected.needs.history.migrated=true;
+        expected.needs.history.speed=life::Speed::Real;
+        expected.needs.appetite={};
+        if(version==2) expected.needs.history.since=expected.needs.history.last=expected.needs.rest.last;
         if(version==1) expected.needs.rest={};
         CHECK(profile::encode(migrated.saved)==profile::encode(expected));
-        migrated.saved.needs.history.observe(epoch);
+        migrated.saved.needs.advance(epoch);
         CHECK(migrated.saved.needs.history.days()==0);
         b[4]^=1;
         CHECK(!profile::decode(b,expected,size));
@@ -237,7 +244,7 @@ static void render(SDL_Renderer* renderer,SDL_Surface* surface,const PuppyProfil
         if(i==0)
         {
             draw("needs");
-            int values[]={s.n.hunger.get(),s.n.happiness.get(),s.n.energy.get(),
+            int values[]={s.n.satiety.get(),s.n.happiness.get(),s.n.energy.get(),
                           s.n.hygiene.get(),s.n.health.get(),s.n.hydration.get()};
             for(int j=0;j<6;j++)
             {
